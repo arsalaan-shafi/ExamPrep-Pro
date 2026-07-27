@@ -1,0 +1,90 @@
+name: ExamPrep Pro CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main, master, develop ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  backend-test-and-build:
+    name: Backend Build & Jest Test Suite
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install Server Dependencies
+        run: |
+          cd server
+          npm ci
+
+      - name: Generate Prisma Client
+        run: |
+          cd server
+          npm run prisma:generate
+
+      - name: Run Backend Tests
+        run: |
+          cd server
+          npm test
+
+      - name: Build Backend Server
+        run: |
+          cd server
+          npm run build
+
+  candidate-app-build:
+    name: Candidate App TypeScript & Vite Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install Candidate App Dependencies
+        run: |
+          cd client/apps/candidate
+          npm ci
+
+      - name: Build Candidate App
+        run: |
+          cd client/apps/candidate
+          npm run build
+
+  admin-app-build:
+    name: Admin App TypeScript & Vite Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install Admin App Dependencies
+        run: |
+          cd client/apps/admin
+          npm ci
+
+      - name: Build Admin App
+        run: |
+          cd client/apps/admin
+          npm run build

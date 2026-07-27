@@ -1,0 +1,13 @@
+[
+  {
+    "id": "vid-401",
+    "title": "Complex Technical Problem Resolution",
+    "difficulty": "HARD",
+    "module": "VIDEO",
+    "category": "Behavioral & Technical Leadership",
+    "prepTimeSeconds": 30,
+    "recordTimeSeconds": 180,
+    "question": "Describe a scenario where you diagnosed and resolved an architecture bottleneck under tight timelines.",
+    "competencyTags": ["Problem Solving", "Communication", "Learning Ability"]
+  }
+]

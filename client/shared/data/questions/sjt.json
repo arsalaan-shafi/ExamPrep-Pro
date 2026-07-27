@@ -1,0 +1,19 @@
+[
+  {
+    "id": "sjt-201",
+    "title": "Critical Release Deadline Conflict",
+    "difficulty": "MEDIUM",
+    "module": "SJT",
+    "category": "Project Management & Leadership",
+    "estimatedTime": 180,
+    "instructions": "Select the Most Effective and Least Effective actions.",
+    "question": "A key feature bug is discovered 2 hours before a major product release. How do you respond?",
+    "options": [
+      { "id": "sjt-opt-a", "label": "A", "text": "Notify stakeholders, pause release, and patch issue immediately.", "isBest": true, "isWorst": false },
+      { "id": "sjt-opt-b", "label": "B", "text": "Bypass testing to deploy patch silently without informing lead.", "isBest": false, "isWorst": true },
+      { "id": "sjt-opt-c", "label": "C", "text": "Document bug and schedule hotfix for next sprint.", "isBest": false, "isWorst": false },
+      { "id": "sjt-opt-d", "label": "D", "text": "Delegate resolution entirely to junior engineers.", "isBest": false, "isWorst": false }
+    ],
+    "competencyTags": ["Customer Focus", "Decision Making"]
+  }
+]

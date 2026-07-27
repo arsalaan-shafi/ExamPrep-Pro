@@ -1,0 +1,274 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  CANDIDATE
+  ADMIN
+}
+
+enum SectionType {
+  VIDEO
+  SJT
+  NUMERICAL
+  SPOKEN
+}
+
+enum AttemptStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum NumQuestionType {
+  MCQ
+  DROPDOWN
+}
+
+enum SpokenTaskType {
+  READ_ALOUD
+  LISTEN_REPEAT
+  FREE_SPEECH
+  LISTENING_COMPREHENSION
+}
+
+model User {
+  id           String     @id @default(uuid())
+  email        String     @unique
+  passwordHash String
+  name         String
+  role         UserRole   @default(CANDIDATE)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  deletedAt    DateTime?
+  attempts     Attempt[]
+
+  @@map("users")
+}
+
+model Exam {
+  id          String      @id @default(uuid())
+  title       String
+  description String?
+  isPublished Boolean     @default(false)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  deletedAt   DateTime?
+  sections    Section[]
+  attempts    Attempt[]
+
+  @@map("exams")
+}
+
+model Section {
+  id               String           @id @default(uuid())
+  examId           String
+  type             SectionType
+  title            String
+  order            Int
+  timeLimitSeconds Int?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  exam             Exam             @relation(fields: [examId], references: [id], onDelete: Cascade)
+  videoQuestions   VideoQuestion[]
+  sjtQuestions     SJTQuestion[]
+  numQuestions     NumQuestion[]
+  spokenQuestions  SpokenQuestion[]
+  attemptSections  AttemptSection[]
+
+  @@unique([examId, order])
+  @@map("sections")
+}
+
+model VideoQuestion {
+  id             String          @id @default(uuid())
+  sectionId      String
+  text           String
+  prepSeconds    Int             @default(30)
+  recordSeconds  Int             @default(180)
+  order          Int
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  section        Section         @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  videoResponses VideoResponse[]
+
+  @@map("video_questions")
+}
+
+model SJTQuestion {
+  id        String        @id @default(uuid())
+  sectionId String
+  scenario  String
+  order     Int
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+  section   Section       @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  options   SJTOption[]
+  responses SJTResponse[]
+
+  @@map("sjt_questions")
+}
+
+model SJTOption {
+  id             String        @id @default(uuid())
+  questionId     String
+  label          String
+  text           String
+  order          Int
+  question       SJTQuestion   @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  bestResponses  SJTResponse[] @relation("BestOption")
+  worstResponses SJTResponse[] @relation("WorstOption")
+
+  @@map("sjt_options")
+}
+
+model SJTResponse {
+  id           String      @id @default(uuid())
+  attemptId    String
+  questionId   String
+  bestOptionId String
+  worstOptionId String
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  attempt      Attempt     @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question     SJTQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  bestOption   SJTOption   @relation("BestOption", fields: [bestOptionId], references: [id])
+  worstOption  SJTOption   @relation("WorstOption", fields: [worstOptionId], references: [id])
+
+  @@unique([attemptId, questionId])
+  @@map("sjt_responses")
+}
+
+model NumQuestion {
+  id        String          @id @default(uuid())
+  sectionId String
+  type      NumQuestionType
+  text      String
+  tableData Json?
+  order     Int
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+  section   Section         @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  options   NumOption[]
+  responses NumResponse[]
+
+  @@map("num_questions")
+}
+
+model NumOption {
+  id         String        @id @default(uuid())
+  questionId String
+  text       String
+  isCorrect  Boolean       @default(false)
+  order      Int
+  blankIndex Int?
+  question   NumQuestion   @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  responses  NumResponse[]
+
+  @@map("num_options")
+}
+
+model NumResponse {
+  id               String      @id @default(uuid())
+  attemptId        String
+  questionId       String
+  selectedOptionId String
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+  attempt          Attempt     @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question         NumQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  selectedOption   NumOption   @relation(fields: [selectedOptionId], references: [id])
+
+  @@unique([attemptId, questionId])
+  @@map("num_responses")
+}
+
+model SpokenQuestion {
+  id              String         @id @default(uuid())
+  sectionId       String
+  type            SpokenTaskType
+  prompt          String
+  audioPromptPath String?
+  prepSeconds     Int            @default(30)
+  recordSeconds   Int            @default(60)
+  maxAudioPlays   Int?           @default(2)
+  order           Int
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  section         Section        @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  responses       SpokenResponse[]
+
+  @@map("spoken_questions")
+}
+
+model SpokenResponse {
+  id         String         @id @default(uuid())
+  attemptId  String
+  questionId String
+  filePath   String
+  mimeType   String
+  uploadedAt DateTime       @default(now())
+  attempt    Attempt        @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question   SpokenQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([attemptId, questionId])
+  @@map("spoken_responses")
+}
+
+model VideoResponse {
+  id         String        @id @default(uuid())
+  attemptId  String
+  questionId String
+  filePath   String
+  mimeType   String
+  uploadedAt DateTime      @default(now())
+  attempt    Attempt       @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question   VideoQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([attemptId, questionId])
+  @@map("video_responses")
+}
+
+model Attempt {
+  id               String           @id @default(uuid())
+  userId           String
+  examId           String
+  status           AttemptStatus    @default(NOT_STARTED)
+  currentSectionId String?
+  startedAt        DateTime?
+  completedAt      DateTime?
+  consentedAt      DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  user             User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  exam             Exam             @relation(fields: [examId], references: [id], onDelete: Cascade)
+  attemptSections  AttemptSection[]
+  videoResponses   VideoResponse[]
+  sjtResponses     SJTResponse[]
+  numResponses     NumResponse[]
+  spokenResponses  SpokenResponse[]
+
+  @@unique([userId, examId])
+  @@map("attempts")
+}
+
+model AttemptSection {
+  id                String        @id @default(uuid())
+  attemptId         String
+  sectionId         String
+  status            AttemptStatus @default(NOT_STARTED)
+  startedAt         DateTime?
+  completedAt       DateTime?
+  consentedAt       DateTime?
+  lastQuestionIndex Int           @default(0)
+  attempt           Attempt       @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  section           Section       @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+
+  @@unique([attemptId, sectionId])
+  @@map("attempt_sections")
+}

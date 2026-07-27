@@ -1,0 +1,84 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: examprep-postgres-prod
+    restart: always
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
+      POSTGRES_DB: ${POSTGRES_DB:-examprep}
+    volumes:
+      - postgres_prod_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-user}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - examprep-network
+
+  backend:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    container_name: examprep-backend-prod
+    restart: always
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      DATABASE_URL: postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres:5432/${POSTGRES_DB:-examprep}?schema=public
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
+      JWT_EXPIRES_IN: 8h
+      JWT_REFRESH_EXPIRES_IN: 7d
+      UPLOAD_DIR: ./uploads
+    volumes:
+      - uploads_data:/app/server/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - examprep-network
+
+  candidate-frontend:
+    build:
+      context: .
+      dockerfile: client/apps/candidate/Dockerfile
+    container_name: examprep-candidate-prod
+    restart: always
+    networks:
+      - examprep-network
+
+  admin-frontend:
+    build:
+      context: .
+      dockerfile: client/apps/admin/Dockerfile
+    container_name: examprep-admin-prod
+    restart: always
+    networks:
+      - examprep-network
+
+  nginx:
+    image: nginx:alpine
+    container_name: examprep-proxy-prod
+    restart: always
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - backend
+      - candidate-frontend
+      - admin-frontend
+    networks:
+      - examprep-network
+
+volumes:
+  postgres_prod_data:
+  uploads_data:
+
+networks:
+  examprep-network:
+    driver: bridge

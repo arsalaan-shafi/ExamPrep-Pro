@@ -1,0 +1,22 @@
+[
+  {
+    "id": "spk-301",
+    "title": "Read Aloud — Executive Communication",
+    "difficulty": "EASY",
+    "module": "SPOKEN",
+    "category": "Fluency & Pronunciation",
+    "spokenType": "READ_ALOUD",
+    "prompt": "Clear and transparent communication fosters trust across cross-functional engineering teams.",
+    "competencyTags": ["Communication"]
+  },
+  {
+    "id": "spk-302",
+    "title": "Listen & Repeat — Technical Architecture",
+    "difficulty": "MEDIUM",
+    "module": "SPOKEN",
+    "category": "Listening & Repetition",
+    "spokenType": "REPEAT",
+    "prompt": "The microservices deployment pipeline was automated using Docker containers.",
+    "competencyTags": ["Communication", "Learning Ability"]
+  }
+]

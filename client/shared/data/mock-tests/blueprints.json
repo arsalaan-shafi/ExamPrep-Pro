@@ -1,0 +1,26 @@
+[
+  {
+    "id": "mock-general",
+    "title": "SHL General Ability Assessment",
+    "description": "Standard multi-module evaluation covering Video, Spoken English, SJT, and Numerical Reasoning.",
+    "difficulty": "MEDIUM",
+    "durationMinutes": 45,
+    "modules": ["VIDEO", "SPOKEN", "SJT", "NUMERICAL"]
+  },
+  {
+    "id": "mock-graduate",
+    "title": "SHL Graduate Developer Assessment",
+    "description": "Targeted test focusing on problem solving, spoken English, and numerical analytical data.",
+    "difficulty": "HARD",
+    "durationMinutes": 60,
+    "modules": ["SPOKEN", "NUMERICAL", "VIDEO"]
+  },
+  {
+    "id": "mock-internship",
+    "title": "SHL Early Career & Internship Mock",
+    "description": "Entry level practice assessment for core communication and situational judgement.",
+    "difficulty": "EASY",
+    "durationMinutes": 30,
+    "modules": ["VIDEO", "SPOKEN", "SJT"]
+  }
+]

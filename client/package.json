@@ -1,0 +1,8 @@
+{
+  "name": "client-workspace",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "shared"
+  ]
+}

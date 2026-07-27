@@ -1,0 +1,36 @@
+[
+  {
+    "id": "num-101",
+    "title": "Quarterly Revenue Growth Ratio",
+    "difficulty": "MEDIUM",
+    "module": "NUMERICAL",
+    "category": "Ratio & Financial Analysis",
+    "estimatedTime": 120,
+    "instructions": "Analyze the table data and select the correct growth ratio.",
+    "question": "What was the ratio of Q4 Revenue to Q1 Revenue for Product Line Alpha?",
+    "options": [
+      { "id": "opt-1", "text": "3 : 2", "isCorrect": true },
+      { "id": "opt-2", "text": "4 : 3", "isCorrect": false },
+      { "id": "opt-3", "text": "5 : 4", "isCorrect": false },
+      { "id": "opt-4", "text": "2 : 1", "isCorrect": false }
+    ],
+    "competencyTags": ["Problem Solving", "Data Interpretation"]
+  },
+  {
+    "id": "num-102",
+    "title": "Production Profit Margin Percentage",
+    "difficulty": "HARD",
+    "module": "NUMERICAL",
+    "category": "Profit & Loss",
+    "estimatedTime": 150,
+    "instructions": "Calculate net profit margin percentage from overhead figures.",
+    "question": "If unit production cost is $45 and selling price is $60, calculate net margin percentage.",
+    "options": [
+      { "id": "opt-1", "text": "25.0%", "isCorrect": true },
+      { "id": "opt-2", "text": "33.3%", "isCorrect": false },
+      { "id": "opt-3", "text": "20.0%", "isCorrect": false },
+      { "id": "opt-4", "text": "15.0%", "isCorrect": false }
+    ],
+    "competencyTags": ["Analytical Thinking", "Problem Solving"]
+  }
+]

@@ -1,0 +1,14 @@
+{
+  "name": "examprep-pro",
+  "private": true,
+  "version": "1.0.0",
+  "description": "ExamPrep Pro - Private Assessment Platform",
+  "scripts": {
+    "dev:candidate": "npm --prefix client/apps/candidate run dev",
+    "dev:admin": "npm --prefix client/apps/admin run dev",
+    "dev:server": "npm --prefix server run dev",
+    "build:candidate": "npm --prefix client/apps/candidate run build",
+    "build:admin": "npm --prefix client/apps/admin run build",
+    "build:server": "npm --prefix server run build"
+  }
+}
