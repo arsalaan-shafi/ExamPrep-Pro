@@ -2,14 +2,17 @@ import { app } from './app';
 import { config } from './config';
 import { logger } from './utils/logger';
 import { prisma } from './lib/prisma';
+import { checkRedisAvailability, closeRedisConnection } from './lib/redis';
 import { createAiReportWorker, shutdownAiReportWorker } from './services/jobs/workers/aiReport.worker';
-import { closeRedisConnection } from './lib/redis';
 
-// Start BullMQ worker — connects to Redis and begins processing queued AI jobs
-const aiWorker = createAiReportWorker();
-
-const server = app.listen(config.port, () => {
+const server = app.listen(config.port, async () => {
   logger.info(`ExamPrep Pro Server listening on port ${config.port} [${config.env}]`);
+
+  // Probe Redis availability without blocking HTTP startup
+  const isRedisAvailable = await checkRedisAvailability();
+  if (isRedisAvailable) {
+    await createAiReportWorker();
+  }
 });
 
 const gracefulShutdown = async (signal: string) => {
@@ -19,10 +22,10 @@ const gracefulShutdown = async (signal: string) => {
   server.close(async () => {
     logger.info('HTTP server closed.');
 
-    // 2. Drain and stop BullMQ worker (waits for active jobs to complete)
+    // 2. Drain and stop BullMQ worker if running
     await shutdownAiReportWorker();
 
-    // 3. Close Redis connection
+    // 3. Close Redis connection if active
     await closeRedisConnection();
 
     // 4. Disconnect from database

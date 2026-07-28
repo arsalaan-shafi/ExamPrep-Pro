@@ -17,7 +17,7 @@ export const CompletionPage: React.FC = () => {
 
   useEffect(() => {
     if (!attemptId) {
-      setIsLoading(false);
+      navigate('/dashboard', { replace: true });
       return;
     }
 
@@ -26,7 +26,13 @@ export const CompletionPage: React.FC = () => {
       attemptApi.getFinalAiReport(attemptId).catch(() => null),
     ])
       .then(([summaryRes, aiRes]) => {
-        if (summaryRes?.data) setSummary(summaryRes.data);
+        if (summaryRes?.data) {
+          if (summaryRes.data.status === 'IN_PROGRESS') {
+            navigate(`/assessment?attemptId=${attemptId}`, { replace: true });
+            return;
+          }
+          setSummary(summaryRes.data);
+        }
         if (aiRes?.data) setAiReport(aiRes.data);
       })
       .catch((err) => {
@@ -35,7 +41,7 @@ export const CompletionPage: React.FC = () => {
       .finally(() => {
         setIsLoading(false);
       });
-  }, [attemptId]);
+  }, [attemptId, navigate]);
 
   if (isLoading) {
     return (

@@ -1,6 +1,6 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001/api/v1';
+const API_BASE_URL = import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api/v1';
 
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,
@@ -36,7 +36,7 @@ const processQueue = (error: unknown, token: string | null = null) => {
   failedQueue = [];
 };
 
-// Automatic 401 Refresh Token interceptor
+// Automatic 401 Refresh Token interceptor & Error Message Normalizer
 apiClient.interceptors.response.use(
   (response) => response.data,
   async (error: AxiosError) => {
@@ -44,7 +44,9 @@ apiClient.interceptors.response.use(
 
     if (error.response?.status === 401 && originalRequest && !originalRequest._retry) {
       if (originalRequest.url?.includes('/auth/login') || originalRequest.url?.includes('/auth/refresh')) {
-        return Promise.reject(error.response?.data || error);
+        const resData: any = error.response?.data;
+        const msg = resData?.error?.message || resData?.message || 'Authentication failed';
+        return Promise.reject(new Error(msg));
       }
 
       originalRequest._retry = true;
@@ -99,6 +101,19 @@ apiClient.interceptors.response.use(
       }
     }
 
-    return Promise.reject(error.response?.data || error);
+    // Normalize error message from server response object { success: false, error: { code, message } }
+    if (error.response?.data) {
+      const resData: any = error.response.data;
+      const apiMessage = resData?.error?.message || resData?.message || resData?.error;
+      if (typeof apiMessage === 'string') {
+        const normalizedErr: any = new Error(apiMessage);
+        normalizedErr.code = resData?.error?.code || resData?.code;
+        normalizedErr.details = resData?.error?.details || resData?.details;
+        normalizedErr.response = error.response;
+        return Promise.reject(normalizedErr);
+      }
+    }
+
+    return Promise.reject(error);
   }
 );

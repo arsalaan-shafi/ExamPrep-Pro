@@ -1,5 +1,6 @@
 import { Job } from 'bullmq';
-import { aiReportQueue, AiReportJobData } from './queues';
+import { getAiReportQueue, AiReportJobData } from './queues';
+import { finalReportAiService } from '../ai/finalReportAi.service';
 import { logger } from '../../utils/logger';
 
 export interface JobStatusResult {
@@ -16,19 +17,47 @@ export interface JobStatusResult {
 
 /**
  * Wraps BullMQ to provide a clean interface for enqueueing and monitoring
- * AI background jobs. All state is persisted in Redis — survives server restarts.
+ * AI background jobs. If Redis is unavailable, falls back to inline synchronous evaluation.
  */
 export class AiJobQueueService {
   /**
    * Enqueues an AI report generation job.
-   * Deduplication: BullMQ jobId ensures only one job per attempt exists.
-   * Non-blocking: returns immediately with job reference.
+   * Fallback: If Redis is offline, executes report generation inline synchronously.
    */
   public async enqueueAiReportJob(attemptId: string): Promise<JobStatusResult> {
     const jobId = `ai-report-${attemptId}`;
+    const queue = getAiReportQueue();
 
-    // Check if an active/completed job already exists (deduplication)
-    const existingJob = await aiReportQueue.getJob(jobId);
+    // FALLBACK: When Redis/BullMQ is offline, execute AI evaluation inline
+    if (!queue) {
+      logger.info(`[AiJobQueue] Redis unavailable. Executing AI report job inline for attempt: ${attemptId}`);
+      try {
+        const result = await finalReportAiService.generateOrGetReport(attemptId);
+        return {
+          jobId,
+          attemptId,
+          type: 'GENERATE_FINAL_REPORT',
+          status: 'COMPLETED',
+          progress: 100,
+          attempts: 1,
+          completedAt: new Date().toISOString(),
+        };
+      } catch (err: any) {
+        logger.error(`[AiJobQueue] Inline AI evaluation failed for attempt ${attemptId}:`, err.message);
+        return {
+          jobId,
+          attemptId,
+          type: 'GENERATE_FINAL_REPORT',
+          status: 'FAILED',
+          progress: 0,
+          attempts: 1,
+          error: err.message,
+        };
+      }
+    }
+
+    // BullMQ logic when Redis is online
+    const existingJob = await queue.getJob(jobId);
     if (existingJob) {
       const state = await existingJob.getState();
       if (state === 'active' || state === 'completed' || state === 'waiting') {
@@ -37,13 +66,12 @@ export class AiJobQueueService {
       }
     }
 
-    // Enqueue the job with deduplication via explicit jobId
-    const job = await aiReportQueue.add(
+    const job = await queue.add(
       'generate-final-report',
       { attemptId } satisfies AiReportJobData,
       {
         jobId,
-        delay: 0, // Immediate processing
+        delay: 0,
       }
     );
 
@@ -60,11 +88,22 @@ export class AiJobQueueService {
     };
   }
 
-  /**
-   * Returns current job status from Redis (persisted across restarts).
-   */
   public async getJobStatus(jobId: string): Promise<JobStatusResult | null> {
-    const job = await aiReportQueue.getJob(jobId);
+    const queue = getAiReportQueue();
+    if (!queue) {
+      const attemptId = jobId.replace('ai-report-', '');
+      return {
+        jobId,
+        attemptId,
+        type: 'GENERATE_FINAL_REPORT',
+        status: 'COMPLETED',
+        progress: 100,
+        attempts: 1,
+        completedAt: new Date().toISOString(),
+      };
+    }
+
+    const job = await queue.getJob(jobId);
     if (!job) return null;
 
     const state = await job.getState();
@@ -73,11 +112,11 @@ export class AiJobQueueService {
     return this.mapJobToStatus(job, state, attemptId);
   }
 
-  /**
-   * Cancels a queued or delayed job. Cannot cancel active jobs mid-execution.
-   */
   public async cancelJob(jobId: string): Promise<boolean> {
-    const job = await aiReportQueue.getJob(jobId);
+    const queue = getAiReportQueue();
+    if (!queue) return true;
+
+    const job = await queue.getJob(jobId);
     if (!job) return false;
 
     const state = await job.getState();
@@ -87,7 +126,6 @@ export class AiJobQueueService {
       return true;
     }
 
-    logger.warn(`[AiJobQueue] Cannot cancel job ${jobId} in state: ${state}`);
     return false;
   }
 

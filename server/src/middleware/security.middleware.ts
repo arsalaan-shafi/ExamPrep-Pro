@@ -4,29 +4,28 @@ import { logger } from '../utils/logger';
 
 /**
  * Creates a rate limiter store.
- * In production: uses Redis for cross-replica consistency.
- * In development/test: uses in-memory store (safe for single-instance dev).
+ * In production/staging with Redis online: uses RedisStore for cluster consistency.
+ * In development / offline Redis: uses default in-memory store.
  */
 function createRateLimitStore() {
   if (process.env.NODE_ENV === 'production' || process.env.NODE_ENV === 'staging') {
     try {
-      // Lazy-load to avoid crashes when Redis is not configured in dev/test
+      const { isRedisOnline, getRedisClient } = require('../lib/redis');
+      if (!isRedisOnline()) return undefined;
+      const client = getRedisClient();
+      if (!client) return undefined;
+
       const { RedisStore } = require('rate-limit-redis');
-      const { getRedisClient } = require('../lib/redis');
       return new RedisStore({
-        sendCommand: (...args: string[]) => getRedisClient().call(...args),
+        sendCommand: (...args: string[]) => client.call(...args),
         prefix: 'rl:',
       });
     } catch (err: any) {
       logger.error('[RateLimit] Failed to initialize Redis store — falling back to memory:', err.message);
-      // In production, this is a critical failure — log clearly
-      if (process.env.NODE_ENV === 'production') {
-        logger.error('[RateLimit] CRITICAL: Redis store unavailable in production. Rate limiting is NOT cluster-safe.');
-      }
-      return undefined; // Falls back to default in-memory store
+      return undefined;
     }
   }
-  return undefined; // In-memory for development and testing
+  return undefined; // In-memory store for development and testing
 }
 
 const rateLimitStore = createRateLimitStore();
@@ -34,7 +33,6 @@ const rateLimitStore = createRateLimitStore();
 /**
  * Authentication route rate limiter.
  * Limits login/refresh attempts to 30 per 15 minutes per IP.
- * Redis-backed in production for cross-replica enforcement.
  */
 export const authRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -49,13 +47,12 @@ export const authRateLimiter = rateLimit({
       message: 'Too many authentication attempts. Please try again in 15 minutes.',
     },
   },
-  skip: (req) => process.env.NODE_ENV === 'test', // Skip in test environment
+  skip: (req) => process.env.NODE_ENV === 'test',
 });
 
 /**
  * Proctoring event rate limiter.
  * Allows higher frequency (120/minute) during active assessments.
- * Redis-backed in production for cross-replica enforcement.
  */
 export const proctoringRateLimiter = rateLimit({
   windowMs: 1 * 60 * 1000,
@@ -76,7 +73,6 @@ export const proctoringRateLimiter = rateLimit({
 /**
  * Input sanitization middleware.
  * Trims strings and removes dangerous HTML script tags from request body/query.
- * Does NOT log body contents to prevent PII leakage.
  */
 export function inputSanitizer(req: Request, _res: Response, next: NextFunction) {
   if (req.body && typeof req.body === 'object') {

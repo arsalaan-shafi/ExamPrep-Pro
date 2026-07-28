@@ -2,7 +2,7 @@ import { app } from './app';
 import { env } from './config/env';
 import { logger } from './utils/logger';
 
-const PORT = env.PORT || 3001;
+const PORT = env.PORT || 5000;
 
 app.listen(PORT, () => {
   logger.info(`Server running on port ${PORT} in ${env.NODE_ENV} mode`);

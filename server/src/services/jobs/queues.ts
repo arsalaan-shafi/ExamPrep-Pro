@@ -1,11 +1,5 @@
 import { Queue } from 'bullmq';
-import { getRedisClient } from '../../lib/redis';
-
-/**
- * Shared BullMQ connection options — uses the singleton IORedis client.
- * maxRetriesPerRequest: null is required by BullMQ.
- */
-export const bullmqConnection = { connection: getRedisClient() };
+import { getRedisClient, isRedisOnline } from '../../lib/redis';
 
 /**
  * Job data shapes
@@ -21,34 +15,49 @@ export const QUEUE_NAMES = {
   AI_REPORT: 'ai-report',
 } as const;
 
-/**
- * AI Report Generation Queue
- * Configured with:
- * - Persistent jobs (Redis-backed)
- * - 3 attempts with exponential backoff
- * - Dead-letter via BullMQ failed set
- * - Auto-cleanup of completed/failed jobs to prevent memory growth
- */
-export const aiReportQueue = new Queue<AiReportJobData>(QUEUE_NAMES.AI_REPORT, {
-  connection: getRedisClient(),
-  defaultJobOptions: {
-    attempts: 3,
-    backoff: {
-      type: 'exponential',
-      delay: 2000, // 2s, 4s, 8s
-    },
-    removeOnComplete: {
-      count: 100,  // keep last 100 completed jobs
-      age: 3600,   // max 1 hour
-    },
-    removeOnFail: {
-      count: 50,   // keep last 50 failed jobs
-      age: 86400,  // max 24 hours for debugging
-    },
-  },
-});
+let aiReportQueueInstance: Queue<AiReportJobData> | null = null;
 
-aiReportQueue.on('error', (err) => {
-  const { logger } = require('../../utils/logger');
-  logger.error('[BullMQ] aiReportQueue error:', err.message);
-});
+/**
+ * Lazy queue getter — creates Queue instance only if Redis is online.
+ * Returns null in standalone development mode without throwing or error-looping.
+ */
+export function getAiReportQueue(): Queue<AiReportJobData> | null {
+  if (aiReportQueueInstance) return aiReportQueueInstance;
+
+  if (!isRedisOnline()) {
+    return null;
+  }
+
+  const client = getRedisClient();
+  if (!client) return null;
+
+  try {
+    aiReportQueueInstance = new Queue<AiReportJobData>(QUEUE_NAMES.AI_REPORT, {
+      connection: client,
+      defaultJobOptions: {
+        attempts: 3,
+        backoff: {
+          type: 'exponential',
+          delay: 2000,
+        },
+        removeOnComplete: {
+          count: 100,
+          age: 3600,
+        },
+        removeOnFail: {
+          count: 50,
+          age: 86400,
+        },
+      },
+    });
+
+    aiReportQueueInstance.on('error', (err) => {
+      const { logger } = require('../../utils/logger');
+      logger.error('[BullMQ] aiReportQueue error:', err.message);
+    });
+
+    return aiReportQueueInstance;
+  } catch {
+    return null;
+  }
+}
