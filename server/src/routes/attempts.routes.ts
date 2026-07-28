@@ -15,3 +15,10 @@ attemptsRouter.get('/:id', validateParams(uuidParamSchema), asyncHandler(attempt
 attemptsRouter.post('/:id/sections/:sectionId/start', asyncHandler(attemptController.startSection.bind(attemptController)));
 attemptsRouter.post('/:id/sections/:sectionId/submit', asyncHandler(attemptController.submitSection.bind(attemptController)));
 attemptsRouter.get('/:id/sections/:sectionId/timer-sync', asyncHandler(attemptController.getTimerSync.bind(attemptController)));
+
+// Server-Authoritative Global Assessment Timer & Summary Endpoints
+attemptsRouter.get('/:id/timer', asyncHandler(attemptController.getGlobalTimerSync.bind(attemptController)));
+attemptsRouter.post('/:id/timer/sync', asyncHandler(attemptController.getGlobalTimerSync.bind(attemptController)));
+attemptsRouter.post('/:id/auto-submit', asyncHandler(attemptController.autoSubmitAttempt.bind(attemptController)));
+attemptsRouter.post('/:id/submit', asyncHandler(attemptController.autoSubmitAttempt.bind(attemptController)));
+attemptsRouter.get('/:id/summary', asyncHandler(attemptController.getAttemptSummary.bind(attemptController)));

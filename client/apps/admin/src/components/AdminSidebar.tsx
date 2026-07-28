@@ -1,11 +1,13 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
-import { LayoutDashboard, FileText, Users, Clock, ShieldCheck, Video } from 'lucide-react';
+import { LayoutDashboard, FileText, Users, Clock, ShieldCheck, BookOpen, Keyboard } from 'lucide-react';
 
 export const AdminSidebar: React.FC = () => {
   const navItems = [
     { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { to: '/exams', label: 'Exam Builder', icon: FileText },
+    { to: '/passages', label: 'Reading Passages', icon: BookOpen },
+    { to: '/typing-prompts', label: 'Typing Prompts', icon: Keyboard },
     { to: '/users', label: 'User Management', icon: Users },
     { to: '/attempts', label: 'Candidate Attempts', icon: Clock },
   ];

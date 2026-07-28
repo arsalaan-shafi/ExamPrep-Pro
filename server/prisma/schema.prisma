@@ -17,6 +17,8 @@ enum SectionType {
   SJT
   NUMERICAL
   SPOKEN
+  READING
+  TYPING
 }
 
 enum AttemptStatus {
@@ -79,6 +81,8 @@ model Section {
   sjtQuestions     SJTQuestion[]
   numQuestions     NumQuestion[]
   spokenQuestions  SpokenQuestion[]
+  readingPassages  ReadingPassage[]
+  typingPrompts    TypingPrompt[]
   attemptSections  AttemptSection[]
 
   @@unique([examId, order])
@@ -128,17 +132,17 @@ model SJTOption {
 }
 
 model SJTResponse {
-  id           String      @id @default(uuid())
-  attemptId    String
-  questionId   String
-  bestOptionId String
+  id            String      @id @default(uuid())
+  attemptId     String
+  questionId    String
+  bestOptionId  String
   worstOptionId String
-  createdAt    DateTime    @default(now())
-  updatedAt    DateTime    @updatedAt
-  attempt      Attempt     @relation(fields: [attemptId], references: [id], onDelete: Cascade)
-  question     SJTQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
-  bestOption   SJTOption   @relation("BestOption", fields: [bestOptionId], references: [id])
-  worstOption  SJTOption   @relation("WorstOption", fields: [worstOptionId], references: [id])
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  attempt       Attempt     @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question      SJTQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  bestOption    SJTOption   @relation("BestOption", fields: [bestOptionId], references: [id])
+  worstOption   SJTOption   @relation("WorstOption", fields: [worstOptionId], references: [id])
 
   @@unique([attemptId, questionId])
   @@map("sjt_responses")
@@ -189,18 +193,18 @@ model NumResponse {
 }
 
 model SpokenQuestion {
-  id              String         @id @default(uuid())
+  id              String           @id @default(uuid())
   sectionId       String
   type            SpokenTaskType
   prompt          String
   audioPromptPath String?
-  prepSeconds     Int            @default(30)
-  recordSeconds   Int            @default(60)
-  maxAudioPlays   Int?           @default(2)
+  prepSeconds     Int              @default(30)
+  recordSeconds   Int              @default(60)
+  maxAudioPlays   Int?             @default(2)
   order           Int
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
-  section         Section        @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  section         Section          @relation(fields: [sectionId], references: [id], onDelete: Cascade)
   responses       SpokenResponse[]
 
   @@map("spoken_questions")
@@ -234,26 +238,160 @@ model VideoResponse {
   @@map("video_responses")
 }
 
+model ReadingPassage {
+  id                   String            @id @default(uuid())
+  sectionId            String?
+  title                String
+  category             String            @default("General") // Technical, Business, General English, Logical reasoning
+  difficulty           String            @default("Medium") // Easy, Medium, Hard
+  estimatedReadingTime Int               @default(3) // minutes
+  body                 String
+  isPublished          Boolean           @default(true)
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+  section              Section?          @relation(fields: [sectionId], references: [id], onDelete: SetNull)
+  questions            ReadingQuestion[]
+
+  @@map("reading_passages")
+}
+
+model ReadingQuestion {
+  id           String          @id @default(uuid())
+  passageId    String
+  questionType String          @default("factual") // factual, inference, vocabulary, sequence, main idea, conclusion, analytical reasoning
+  prompt       String
+  order        Int             @default(1)
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+  passage      ReadingPassage  @relation(fields: [passageId], references: [id], onDelete: Cascade)
+  options      ReadingOption[]
+  answers      ReadingAnswer[]
+
+  @@map("reading_questions")
+}
+
+model ReadingOption {
+  id         String          @id @default(uuid())
+  questionId String
+  text       String
+  isCorrect  Boolean         @default(false)
+  order      Int             @default(1)
+  question   ReadingQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  answers    ReadingAnswer[]
+
+  @@map("reading_options")
+}
+
+model ReadingAttempt {
+  id                   String          @id @default(uuid())
+  attemptId            String
+  passageId            String
+  score                Float           @default(0)
+  accuracy             Float           @default(0)
+  completionTimeSeconds Int            @default(0)
+  unansweredCount      Int             @default(0)
+  totalQuestions       Int             @default(0)
+  answersJson          Json?
+  createdAt            DateTime        @default(now())
+  attempt              Attempt         @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  answers              ReadingAnswer[]
+
+  @@unique([attemptId, passageId])
+  @@index([attemptId])
+  @@map("reading_attempts")
+}
+
+model TypingPrompt {
+  id          String   @id @default(uuid())
+  sectionId   String?
+  category    String   @default("Technology") // Technology, Leadership, Workplace, Problem Solving, Ethics, Communication
+  title       String
+  text        String
+  timeLimit   Int      @default(600) // 10 minutes default
+  isPublished Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now())
+  section     Section? @relation(fields: [sectionId], references: [id], onDelete: SetNull)
+
+  @@map("typing_prompts")
+}
+
+model TypingAttempt {
+  id                 String    @id @default(uuid())
+  attemptId          String
+  promptId           String
+  typedText          String    @default("")
+  draftText          String?
+  startTime          DateTime?
+  finishTime         DateTime?
+  wpm                Float     @default(0)
+  cpm                Float     @default(0)
+  accuracy           Float     @default(0)
+  totalWords         Int       @default(0)
+  totalCharacters    Int       @default(0)
+  grammarScore       Float?
+  vocabularyRichness Float?
+  sentenceQuality    Float?
+  aiStatus           String    @default("PENDING_ANALYSIS")
+  completionPercent  Float     @default(0)
+  durationSeconds    Int       @default(0)
+  createdAt          DateTime  @default(now())
+  attempt            Attempt   @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  @@unique([attemptId, promptId])
+  @@index([attemptId])
+  @@map("typing_attempts")
+}
+
+model ReadingAnswer {
+  id               String          @id @default(uuid())
+  attemptId        String
+  readingAttemptId String
+  questionId       String
+  selectedOptionId String
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  attempt          Attempt         @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  readingAttempt   ReadingAttempt  @relation(fields: [readingAttemptId], references: [id], onDelete: Cascade)
+  question         ReadingQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  selectedOption   ReadingOption   @relation(fields: [selectedOptionId], references: [id], onDelete: Cascade)
+
+  @@unique([attemptId, questionId])
+  @@index([attemptId])
+  @@index([readingAttemptId])
+  @@map("reading_answers")
+}
+
 model Attempt {
-  id               String           @id @default(uuid())
-  userId           String
-  examId           String
-  status           AttemptStatus    @default(NOT_STARTED)
-  currentSectionId String?
-  startedAt        DateTime?
-  completedAt      DateTime?
-  consentedAt      DateTime?
-  createdAt        DateTime         @default(now())
-  updatedAt        DateTime         @updatedAt
-  user             User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  exam             Exam             @relation(fields: [examId], references: [id], onDelete: Cascade)
-  attemptSections  AttemptSection[]
-  videoResponses   VideoResponse[]
-  sjtResponses     SJTResponse[]
-  numResponses     NumResponse[]
-  spokenResponses  SpokenResponse[]
+  id                  String               @id @default(uuid())
+  userId              String
+  examId              String
+  status              AttemptStatus        @default(NOT_STARTED)
+  currentSectionId    String?
+  startedAt           DateTime?
+  completedAt         DateTime?
+  consentedAt         DateTime?
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  user                User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  exam                Exam                 @relation(fields: [examId], references: [id], onDelete: Cascade)
+  attemptSections     AttemptSection[]
+  videoResponses      VideoResponse[]
+  sjtResponses        SJTResponse[]
+  numResponses        NumResponse[]
+  spokenResponses     SpokenResponse[]
+  readingAttempts     ReadingAttempt[]
+  typingAttempts      TypingAttempt[]
+  readingAnswers      ReadingAnswer[]
+  aiAnalysis          AIAnalysis?
+  integrityEvents     IntegrityEvent[]
+  proctoringSnapshots ProctoringSnapshot[]
 
   @@unique([userId, examId])
+  @@index([userId])
+  @@index([examId])
+  @@index([status])            // Filter by status for admin dashboards
+  @@index([userId, status])    // Candidate portal: my in-progress attempts
   @@map("attempts")
 }
 
@@ -271,4 +409,138 @@ model AttemptSection {
 
   @@unique([attemptId, sectionId])
   @@map("attempt_sections")
+}
+
+model AIAnalysis {
+  id                    String              @id @default(uuid())
+  attemptId             String              @unique
+  status                String              @default("PENDING") // PENDING, COMPLETED, FAILED
+  overallScore          Float               @default(0)
+  communicationScoreVal Float               @default(0)
+  videoScoreVal         Float               @default(0)
+  readingScoreVal       Float               @default(0)
+  writingScoreVal       Float               @default(0)
+  integrityScoreVal     Float               @default(100)
+  riskLevel             String              @default("LOW") // LOW, MEDIUM, HIGH
+  hiringReadiness       String              @default("Recommended for Next Stage")
+  strengthsJson         Json?
+  weaknessesJson        Json?
+  improvementPlanJson   Json?
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  attempt               Attempt             @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  communicationScore    CommunicationScore?
+  videoScore            VideoScore?
+  readingAnalysis       ReadingAnalysis?
+  writingAnalysis       WritingAnalysis?
+
+  @@map("ai_analyses")
+}
+
+model CommunicationScore {
+  id                  String     @id @default(uuid())
+  aiAnalysisId        String     @unique
+  pronunciationScore  Float      @default(0)
+  fluencyScore        Float      @default(0)
+  grammarScore        Float      @default(0)
+  vocabularyScore     Float      @default(0)
+  speakingPaceWpm     Float      @default(0)
+  confidenceScore     Float      @default(0)
+  hesitationScore     Float      @default(0)
+  fillerWordsCount    Int        @default(0)
+  fillerWordsJson     Json?
+  sentenceStructure   Float      @default(0)
+  clarityScore        Float      @default(0)
+  professionalTone    Float      @default(0)
+  overallSpokenScore  Float      @default(0)
+  coachingFeedback    String?
+  createdAt           DateTime   @default(now())
+  aiAnalysis          AIAnalysis @relation(fields: [aiAnalysisId], references: [id], onDelete: Cascade)
+
+  @@map("communication_scores")
+}
+
+model VideoScore {
+  id                    String     @id @default(uuid())
+  aiAnalysisId          String     @unique
+  eyeContactScore       Float      @default(0)
+  headPoseScore         Float      @default(0)
+  facialEngagementScore Float      @default(0)
+  smileFrequencyScore   Float      @default(0)
+  confidenceScore       Float      @default(0)
+  professionalPresence  Float      @default(0)
+  speakingSyncScore     Float      @default(0)
+  bodyStabilityScore    Float      @default(0)
+  attentionLevelScore   Float      @default(0)
+  overallVideoScore     Float      @default(0)
+  createdAt             DateTime   @default(now())
+  aiAnalysis            AIAnalysis @relation(fields: [aiAnalysisId], references: [id], onDelete: Cascade)
+
+  @@map("video_scores")
+}
+
+model ReadingAnalysis {
+  id                      String     @id @default(uuid())
+  aiAnalysisId            String     @unique
+  readingSpeedWpm         Float      @default(0)
+  comprehensionScore      Float      @default(0)
+  retentionScore          Float      @default(0)
+  inferenceAbilityScore   Float      @default(0)
+  analyticalThinkingScore Float      @default(0)
+  feedbackJson            Json?
+  createdAt               DateTime   @default(now())
+  aiAnalysis              AIAnalysis @relation(fields: [aiAnalysisId], references: [id], onDelete: Cascade)
+
+  @@map("reading_analyses")
+}
+
+model WritingAnalysis {
+  id                     String     @id @default(uuid())
+  aiAnalysisId           String     @unique
+  grammarScore           Float      @default(0)
+  vocabularyScore        Float      @default(0)
+  coherenceScore         Float      @default(0)
+  sentenceStructureScore Float      @default(0)
+  readabilityIndex       Float      @default(0)
+  writingStyle           String     @default("Professional")
+  professionalToneScore  Float      @default(0)
+  writingConfidenceScore Float      @default(0)
+  coachingSuggestionsJson Json?
+  createdAt              DateTime   @default(now())
+  aiAnalysis             AIAnalysis @relation(fields: [aiAnalysisId], references: [id], onDelete: Cascade)
+
+  @@map("writing_analyses")
+}
+
+model IntegrityEvent {
+  id         String   @id @default(uuid())
+  attemptId  String
+  eventType  String
+  severity   String   @default("LOW")
+  timestamp  DateTime @default(now())
+  details    String?
+  metadata   Json?
+  attempt    Attempt  @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  @@index([attemptId])
+  @@index([attemptId, timestamp]) // Composite: chronological queries per attempt
+  @@index([severity])             // Filter by severity across all attempts
+  @@map("integrity_events")
+}
+
+model ProctoringSnapshot {
+  id             String   @id @default(uuid())
+  attemptId      String
+  facePresent    Boolean  @default(true)
+  multipleFaces  Boolean  @default(false)
+  faceOccluded   Boolean  @default(false)
+  phoneDetected  Boolean  @default(false)
+  lookingAway    Boolean  @default(false)
+  snapshotUrl    String?
+  capturedAt     DateTime @default(now())
+  attempt        Attempt  @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  @@index([attemptId])
+  @@index([attemptId, capturedAt]) // Composite: chronological timeline queries per attempt
+  @@map("proctoring_snapshots")
 }

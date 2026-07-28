@@ -54,7 +54,7 @@ export interface SpokenQuestionItem {
 
 export interface SectionQuestionsResponse {
   sectionId: string;
-  type: 'VIDEO' | 'SJT' | 'NUMERICAL' | 'SPOKEN';
+  type: 'VIDEO' | 'SJT' | 'NUMERICAL' | 'SPOKEN' | 'READING' | 'TYPING';
   title: string;
   timeLimitSeconds: number | null;
   questions: any[];

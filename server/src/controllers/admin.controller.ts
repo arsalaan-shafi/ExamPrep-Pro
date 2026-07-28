@@ -2,6 +2,10 @@ import { Request, Response } from 'express';
 import { adminService } from '../services/admin.service';
 import { successResponse } from '../utils/response';
 
+function getUserId(req: Request): string {
+  return (req.user as any)?.userId || (req.user as any)?.id;
+}
+
 export class AdminController {
   // Exams
   async getExams(_req: Request, res: Response): Promise<Response> {
@@ -10,33 +14,75 @@ export class AdminController {
   }
 
   async createExam(req: Request, res: Response): Promise<Response> {
-    const exam = await adminService.createExam(req.user!.userId, req.body);
+    const exam = await adminService.createExam(getUserId(req), req.body);
     return successResponse(res, exam, 201);
   }
 
   async updateExam(req: Request, res: Response): Promise<Response> {
-    const exam = await adminService.updateExam(req.user!.userId, req.params.id, req.body);
+    const exam = await adminService.updateExam(getUserId(req), req.params.id, req.body);
     return successResponse(res, exam);
   }
 
   async deleteExam(req: Request, res: Response): Promise<Response> {
-    const result = await adminService.deleteExam(req.user!.userId, req.params.id);
+    const result = await adminService.deleteExam(getUserId(req), req.params.id);
     return successResponse(res, result);
   }
 
   // Sections
   async createSection(req: Request, res: Response): Promise<Response> {
-    const section = await adminService.createSection(req.user!.userId, req.body);
+    const section = await adminService.createSection(getUserId(req), req.body);
     return successResponse(res, section, 201);
   }
 
   async updateSection(req: Request, res: Response): Promise<Response> {
-    const section = await adminService.updateSection(req.user!.userId, req.params.id, req.body);
+    const section = await adminService.updateSection(getUserId(req), req.params.id, req.body);
     return successResponse(res, section);
   }
 
   async deleteSection(req: Request, res: Response): Promise<Response> {
-    const result = await adminService.deleteSection(req.user!.userId, req.params.id);
+    const result = await adminService.deleteSection(getUserId(req), req.params.id);
+    return successResponse(res, result);
+  }
+
+  // Reading Passages
+  async getPassages(_req: Request, res: Response): Promise<Response> {
+    const passages = await adminService.getPassages();
+    return successResponse(res, passages);
+  }
+
+  async createPassage(req: Request, res: Response): Promise<Response> {
+    const passage = await adminService.createPassage(req.body);
+    return successResponse(res, passage, 201);
+  }
+
+  async updatePassage(req: Request, res: Response): Promise<Response> {
+    const passage = await adminService.updatePassage(req.params.id, req.body);
+    return successResponse(res, passage);
+  }
+
+  async deletePassage(req: Request, res: Response): Promise<Response> {
+    const result = await adminService.deletePassage(req.params.id);
+    return successResponse(res, result);
+  }
+
+  // Typing Prompts
+  async getTypingPrompts(_req: Request, res: Response): Promise<Response> {
+    const prompts = await adminService.getTypingPrompts();
+    return successResponse(res, prompts);
+  }
+
+  async createTypingPrompt(req: Request, res: Response): Promise<Response> {
+    const prompt = await adminService.createTypingPrompt(req.body);
+    return successResponse(res, prompt, 201);
+  }
+
+  async updateTypingPrompt(req: Request, res: Response): Promise<Response> {
+    const prompt = await adminService.updateTypingPrompt(req.params.id, req.body);
+    return successResponse(res, prompt);
+  }
+
+  async deleteTypingPrompt(req: Request, res: Response): Promise<Response> {
+    const result = await adminService.deleteTypingPrompt(req.params.id);
     return successResponse(res, result);
   }
 

@@ -1,22 +1,23 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
-import { attemptApi, AttemptState, AttemptSectionState, TimerSyncState } from '../api/attemptApi';
+import { attemptApi, AttemptState, AttemptSectionState } from '../api/attemptApi';
 import { questionApi, SectionQuestionsResponse } from '../api/questionApi';
 import { VideoModule } from '../modules/VideoModule';
 import { SpokenModule } from '../modules/SpokenModule';
 import { SJTModule } from '../modules/SJTModule';
 import { NumericalModule } from '../modules/NumericalModule';
+import { ReadingModule } from '../modules/ReadingModule';
+import { TypingModule } from '../modules/TypingModule';
 import { useToast } from '../contexts/ToastContext';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { ProctoringOverlay } from '../components/ProctoringOverlay';
-import { ShieldCheck, Clock, CheckCircle2 } from 'lucide-react';
+import { ShieldCheck, Clock } from 'lucide-react';
 
 export const AssessmentPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { showToast } = useToast();
 
-  const examId = searchParams.get('examId');
   const attemptId = searchParams.get('attemptId');
 
   const [attempt, setAttempt] = useState<AttemptState | null>(null);
@@ -24,12 +25,15 @@ export const AssessmentPage: React.FC = () => {
   const [questionsData, setQuestionsData] = useState<SectionQuestionsResponse | null>(null);
   const [activeQuestionIndex, setActiveQuestionIndex] = useState<number>(0);
 
-  const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
-  const [isTimerWarning, setIsTimerWarning] = useState<boolean>(false);
+  // Server-Authoritative Global Assessment Timer State
+  const [globalRemainingSeconds, setGlobalRemainingSeconds] = useState<number>(1800);
+  const [isTimerInitialized, setIsTimerInitialized] = useState<boolean>(false);
 
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [showSubmitModal, setShowSubmitModal] = useState<boolean>(false);
+
+  const autoSubmitTriggeredRef = useRef<boolean>(false);
 
   useEffect(() => {
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
@@ -40,6 +44,64 @@ export const AssessmentPage: React.FC = () => {
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, []);
+
+  // Server-Authoritative Global Assessment Timer Sync
+  const syncGlobalTimer = useCallback(async () => {
+    if (!attemptId || autoSubmitTriggeredRef.current) return;
+    try {
+      const res = await attemptApi.getGlobalTimerSync(attemptId);
+      if (res.data) {
+        setGlobalRemainingSeconds(res.data.remainingSeconds);
+        setIsTimerInitialized(true);
+
+        if (res.data.isExpired || res.data.remainingSeconds <= 0) {
+          if (!autoSubmitTriggeredRef.current) {
+            autoSubmitTriggeredRef.current = true;
+            showToast('Assessment time expired! Auto-submitting responses.', 'error');
+            await attemptApi.autoSubmitAttempt(attemptId);
+            navigate(`/completion?attemptId=${attemptId}`);
+          }
+        }
+      }
+    } catch {
+      // Fallback: continue ticker if transient network error
+    }
+  }, [attemptId, navigate, showToast]);
+
+  // Initial sync & periodic sync every 5 seconds
+  useEffect(() => {
+    syncGlobalTimer();
+    const syncInterval = setInterval(syncGlobalTimer, 5000);
+    return () => clearInterval(syncInterval);
+  }, [syncGlobalTimer]);
+
+  // Local 1-second ticker synchronized with server state
+  useEffect(() => {
+    if (!isTimerInitialized || globalRemainingSeconds <= 0) return;
+
+    const ticker = setInterval(() => {
+      setGlobalRemainingSeconds((prev) => {
+        const next = prev - 1;
+
+        if (next === 600) showToast('10 minutes remaining in total assessment!', 'warning');
+        if (next === 300) showToast('5 minutes remaining in total assessment!', 'warning');
+        if (next === 60) showToast('Warning: 1 minute remaining in total assessment!', 'warning');
+        if (next === 30) showToast('Critical: 30 seconds remaining!', 'warning');
+
+        if (next <= 0 && !autoSubmitTriggeredRef.current && attemptId) {
+          autoSubmitTriggeredRef.current = true;
+          showToast('Global assessment time expired! Submitting assessment.', 'error');
+          attemptApi.autoSubmitAttempt(attemptId).then(() => {
+            navigate(`/completion?attemptId=${attemptId}`);
+          });
+        }
+
+        return Math.max(0, next);
+      });
+    }, 1000);
+
+    return () => clearInterval(ticker);
+  }, [isTimerInitialized, globalRemainingSeconds, attemptId, navigate, showToast]);
 
   const loadAttempt = useCallback(async () => {
     if (!attemptId) return;
@@ -75,30 +137,6 @@ export const AssessmentPage: React.FC = () => {
     }
   }, []);
 
-  const syncTimer = useCallback(async (sectionId: string) => {
-    if (!attemptId) return;
-    try {
-      const res = await attemptApi.getTimerSync(attemptId, sectionId);
-      const sync: TimerSyncState = res.data;
-
-      if (sync.isExpired) {
-        showToast('Section timer expired; auto-submitting section.', 'warning');
-        handleSectionSubmit(sectionId);
-        return;
-      }
-
-      if (sync.remainingSeconds !== null) {
-        setRemainingSeconds(sync.remainingSeconds);
-        if (sync.remainingSeconds <= 60 && !isTimerWarning) {
-          setIsTimerWarning(true);
-          showToast('Warning: Less than 60 seconds remaining in this section.', 'warning');
-        }
-      }
-    } catch {
-      // Timer sync resilience
-    }
-  }, [attemptId, isTimerWarning, showToast]);
-
   useEffect(() => {
     loadAttempt();
   }, [loadAttempt]);
@@ -109,43 +147,8 @@ export const AssessmentPage: React.FC = () => {
     if (activeAttemptSection) {
       attemptApi.startSection(attempt!.id, activeAttemptSection.sectionId);
       loadQuestions(activeAttemptSection.sectionId);
-      syncTimer(activeAttemptSection.sectionId);
     }
   }, [activeAttemptSection?.sectionId]);
-
-  useEffect(() => {
-    if (remainingSeconds === null || remainingSeconds <= 0) return;
-
-    const timer = setInterval(() => {
-      setRemainingSeconds((prev) => {
-        if (prev === null || prev <= 1) {
-          clearInterval(timer);
-          if (activeAttemptSection) {
-            showToast('Section timer expired. Submitting section.', 'warning');
-            handleSectionSubmit(activeAttemptSection.sectionId);
-          }
-          return 0;
-        }
-        if (prev - 1 === 60) {
-          setIsTimerWarning(true);
-          showToast('Warning: 60 seconds remaining in section!', 'warning');
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => clearInterval(timer);
-  }, [remainingSeconds, activeAttemptSection]);
-
-  useEffect(() => {
-    if (!activeAttemptSection) return;
-
-    const resyncInterval = setInterval(() => {
-      syncTimer(activeAttemptSection.sectionId);
-    }, 30000);
-
-    return () => clearInterval(resyncInterval);
-  }, [activeAttemptSection, syncTimer]);
 
   const handleSectionSubmit = async (sectionId: string) => {
     if (!attemptId) return;
@@ -153,39 +156,35 @@ export const AssessmentPage: React.FC = () => {
       await attemptApi.submitSection(attemptId, sectionId);
       showToast('Section submitted successfully', 'success');
 
-      const updatedAttemptRes = await attemptApi.getAttempt(attemptId);
-      setAttempt(updatedAttemptRes.data);
-
-      if (updatedAttemptRes.data.status === 'COMPLETED') {
-        navigate(`/completion?attemptId=${attemptId}`);
-      } else {
-        const nextIdx = updatedAttemptRes.data.attemptSections.findIndex((as) => as.status !== 'COMPLETED');
-        if (nextIdx !== -1) {
-          setCurrentSectionIndex(nextIdx);
-        } else {
-          navigate(`/review?attemptId=${attemptId}`);
+      if (currentSectionIndex < (attempt?.attemptSections.length || 0) - 1) {
+        const nextIdx = currentSectionIndex + 1;
+        setCurrentSectionIndex(nextIdx);
+        const nextSection = attempt?.attemptSections[nextIdx];
+        if (nextSection) {
+          attemptApi.startSection(attemptId, nextSection.sectionId);
+          loadQuestions(nextSection.sectionId);
         }
+      } else {
+        await attemptApi.submitAttempt(attemptId);
+        showToast('Complete assessment submitted successfully', 'success');
+        navigate(`/completion?attemptId=${attemptId}`);
       }
     } catch (err: any) {
-      setError(err?.message || 'Failed to submit section');
-      showToast(err?.message || 'Section submission failed', 'error');
+      showToast(err?.message || 'Failed to submit section', 'error');
     }
   };
 
-  const formatTimer = (seconds: number | null) => {
-    if (seconds === null) return 'Untimed';
+  const formatTimer = (seconds: number) => {
     const m = Math.floor(seconds / 60);
     const s = seconds % 60;
     return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
   };
 
-  if (isLoading || !questionsData || !activeAttemptSection) {
+  if (isLoading || !attempt || !activeAttemptSection || !questionsData) {
     return (
-      <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-4">
-        <div className="text-center space-y-4">
-          <div className="w-12 h-12 border-4 border-cyan-500 border-t-transparent rounded-full animate-spin mx-auto" />
-          <p className="text-sm font-semibold text-slate-300">Loading Assessment Environment...</p>
-        </div>
+      <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-6 space-y-4">
+        <div className="w-12 h-12 border-4 border-cyan-500 border-t-transparent rounded-full animate-spin" />
+        <p className="text-slate-400 text-xs font-semibold">Initializing Assessment Engine & Server State...</p>
       </div>
     );
   }
@@ -193,11 +192,10 @@ export const AssessmentPage: React.FC = () => {
   const currentQuestion = questionsData.questions[activeQuestionIndex];
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 font-sans flex flex-col">
-      {/* SHL Proctoring Webcam & Event Overlay */}
-      <ProctoringOverlay />
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col relative overflow-hidden font-sans">
+      <ProctoringOverlay activeSectionTitle={activeAttemptSection.section.title} />
 
-      {/* Assessment Header */}
+      {/* Global Assessment Header */}
       <header className="bg-slate-900 border-b border-slate-800 sticky top-0 z-40 px-4 sm:px-6 py-3">
         <div className="max-w-7xl mx-auto flex items-center justify-between">
           <div className="flex items-center space-x-3">
@@ -212,15 +210,9 @@ export const AssessmentPage: React.FC = () => {
             </div>
           </div>
 
-          <div
-            className={`px-4 py-1.5 rounded-xl border font-mono text-base font-bold flex items-center gap-2 transition ${
-              isTimerWarning
-                ? 'bg-red-950 text-red-400 border-red-800 animate-pulse'
-                : 'bg-slate-950 text-slate-200 border-slate-800'
-            }`}
-          >
+          <div className="px-4 py-1.5 rounded-xl border font-mono text-base font-bold flex items-center gap-2 bg-slate-950 text-slate-200 border-slate-800">
             <Clock className="w-4 h-4 text-cyan-400" />
-            <span>{formatTimer(remainingSeconds)}</span>
+            <span>{formatTimer(globalRemainingSeconds)} Global</span>
           </div>
 
           <div className="flex items-center gap-3">
@@ -271,6 +263,20 @@ export const AssessmentPage: React.FC = () => {
 
         {/* Dynamic Module Viewport */}
         <div className="lg:col-span-3">
+          {questionsData.type === 'READING' && (
+            <ReadingModule
+              attemptId={attemptId!}
+              onNext={() => setShowSubmitModal(true)}
+            />
+          )}
+
+          {questionsData.type === 'TYPING' && (
+            <TypingModule
+              attemptId={attemptId!}
+              onNext={() => setShowSubmitModal(true)}
+            />
+          )}
+
           {questionsData.type === 'VIDEO' && (
             <VideoModule
               question={currentQuestion}

@@ -1,6 +1,8 @@
 import { prisma } from '../lib/prisma';
 import { userRepository } from '../repositories/user.repository';
 import { examRepository } from '../repositories/exam.repository';
+import { readingRepository } from '../repositories/reading.repository';
+import { typingRepository } from '../repositories/typing.repository';
 import { hashPassword } from '../utils/hashPassword';
 import { NotFoundError, ValidationError } from '../utils/errors';
 import { logAuditEvent } from '../utils/auditLogger';
@@ -27,7 +29,7 @@ export class AdminService {
 
     logAuditEvent({
       userId: adminUserId,
-      eventType: 'EXAM_DISCOVERED', // reusable event type
+      eventType: 'EXAM_DISCOVERED',
       payload: { action: 'CREATE_EXAM', examId: exam.id },
     });
 
@@ -87,6 +89,40 @@ export class AdminService {
     if (!section) throw new NotFoundError('Section not found');
 
     return await prisma.section.delete({ where: { id: sectionId } });
+  }
+
+  // --- Reading Passage & Question Admin CRUD ---
+  async getPassages() {
+    return await readingRepository.findAllPassages();
+  }
+
+  async createPassage(data: any) {
+    return await readingRepository.createPassage(data);
+  }
+
+  async updatePassage(id: string, data: any) {
+    return await readingRepository.updatePassage(id, data);
+  }
+
+  async deletePassage(id: string) {
+    return await readingRepository.deletePassage(id);
+  }
+
+  // --- Typing Prompt Admin CRUD ---
+  async getTypingPrompts() {
+    return await typingRepository.findAllPrompts();
+  }
+
+  async createTypingPrompt(data: any) {
+    return await typingRepository.createPrompt(data);
+  }
+
+  async updateTypingPrompt(id: string, data: any) {
+    return await typingRepository.updatePrompt(id, data);
+  }
+
+  async deleteTypingPrompt(id: string) {
+    return await typingRepository.deletePrompt(id);
   }
 
   // --- Question CRUD ---
@@ -187,6 +223,8 @@ export class AdminService {
         user: { select: { id: true, email: true, name: true } },
         exam: { select: { id: true, title: true } },
         attemptSections: { include: { section: true } },
+        readingAttempts: true,
+        typingAttempts: true,
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -203,6 +241,18 @@ export class AdminService {
         numResponses: { include: { question: true, selectedOption: true } },
         videoResponses: { include: { question: true } },
         spokenResponses: { include: { question: true } },
+        readingAttempts: { include: { answers: { include: { selectedOption: true, question: true } } } },
+        typingAttempts: true,
+        aiAnalysis: {
+          include: {
+            communicationScore: true,
+            videoScore: true,
+            readingAnalysis: true,
+            writingAnalysis: true,
+          },
+        },
+        integrityEvents: { orderBy: { timestamp: 'desc' } },
+        proctoringSnapshots: true,
       },
     });
 

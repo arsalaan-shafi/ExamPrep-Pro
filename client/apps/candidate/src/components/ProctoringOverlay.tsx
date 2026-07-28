@@ -1,13 +1,33 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { Camera, Mic, UserCheck, ShieldCheck, Wifi, AlertTriangle, Activity } from 'lucide-react';
+import { attemptApi } from '../api/attemptApi';
 
-export const ProctoringOverlay: React.FC = () => {
+export interface ProctoringOverlayProps {
+  activeSectionTitle?: string;
+  attemptId?: string;
+}
+
+export const ProctoringOverlay: React.FC<ProctoringOverlayProps> = ({ attemptId }) => {
   const [warningMessage, setWarningMessage] = useState<string | null>(null);
   const [tabSwitchCount, setTabSwitchCount] = useState<number>(0);
   const [integrityScore, setIntegrityScore] = useState<number>(100);
-  const [violationTimeline, setViolationTimeline] = useState<{ timestamp: string; event: string }[]>([]);
+  const [hasCamera, setHasCamera] = useState<boolean>(true);
+  const [hasMic, setHasMic] = useState<boolean>(true);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const inactivityTimerRef = useRef<any>(null);
+
+  const logProctoringEvent = useCallback(
+    async (eventType: string, details: string) => {
+      if (!attemptId) return;
+      try {
+        await attemptApi.logProctoringEvent(attemptId, eventType, details);
+      } catch {
+        // quiet fail on transient log offline
+      }
+    },
+    [attemptId]
+  );
 
   useEffect(() => {
     let activeStream: MediaStream | null = null;
@@ -18,97 +38,121 @@ export const ProctoringOverlay: React.FC = () => {
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
         }
+        setHasCamera(true);
+        setHasMic(true);
       } catch {
-        // Stream permissions handled
+        setHasCamera(false);
+        setHasMic(false);
+        logProctoringEvent('CAMERA_LOSS', 'Webcam stream unavailable');
       }
     };
 
     startWebcam();
 
+    return () => {
+      if (activeStream) {
+        activeStream.getTracks().forEach((track) => track.stop());
+      }
+    };
+  }, [logProctoringEvent]);
+
+  // Tab switch & Window Blur detection
+  useEffect(() => {
     const handleVisibilityChange = () => {
       if (document.hidden) {
-        setTabSwitchCount((prev) => prev + 1);
-        setIntegrityScore((prev) => Math.max(0, prev - 5));
-        const time = new Date().toLocaleTimeString();
-        setViolationTimeline((prev) => [{ timestamp: time, event: 'Tab Switch / Window Focus Lost' }, ...prev]);
-        setWarningMessage('WARNING: Tab switch detected! Assessment session activity is logged.');
-        setTimeout(() => setWarningMessage(null), 6000);
+        setTabSwitchCount((prev) => {
+          const nextCount = prev + 1;
+          setWarningMessage(`Proctor Warning: Tab switch / focus loss detected! (${nextCount} violation)`);
+          setIntegrityScore((prevScore) => Math.max(0, prevScore - 10));
+          logProctoringEvent('TAB_SWITCH', `Candidate switched tabs or minimized window (${nextCount})`);
+          return nextCount;
+        });
       }
     };
 
-    const handleFullscreenChange = () => {
-      if (!document.fullscreenElement) {
-        setTabSwitchCount((prev) => prev + 1);
-        setIntegrityScore((prev) => Math.max(0, prev - 5));
-        const time = new Date().toLocaleTimeString();
-        setViolationTimeline((prev) => [{ timestamp: time, event: 'Fullscreen Mode Exited' }, ...prev]);
-        setWarningMessage('WARNING: Fullscreen mode exited! Re-enable fullscreen to avoid penalty.');
-        setTimeout(() => setWarningMessage(null), 6000);
-      }
+    const handleWindowBlur = () => {
+      logProctoringEvent('WINDOW_BLUR', 'Window focus lost');
     };
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
-    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    window.addEventListener('blur', handleWindowBlur);
 
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
-      document.removeEventListener('fullscreenchange', handleFullscreenChange);
-      if (activeStream) {
-        activeStream.getTracks().forEach((t) => t.stop());
-      }
+      window.removeEventListener('blur', handleWindowBlur);
     };
-  }, []);
+  }, [logProctoringEvent]);
+
+  // Inactivity Detection
+  useEffect(() => {
+    const resetInactivity = () => {
+      if (inactivityTimerRef.current) clearTimeout(inactivityTimerRef.current);
+      inactivityTimerRef.current = setTimeout(() => {
+        logProctoringEvent('LONG_INACTIVITY', 'No interaction detected for over 3 minutes');
+      }, 180000); // 3 minutes
+    };
+
+    window.addEventListener('mousemove', resetInactivity);
+    window.addEventListener('keydown', resetInactivity);
+    resetInactivity();
+
+    return () => {
+      if (inactivityTimerRef.current) clearTimeout(inactivityTimerRef.current);
+      window.removeEventListener('mousemove', resetInactivity);
+      window.removeEventListener('keydown', resetInactivity);
+    };
+  }, [logProctoringEvent]);
 
   return (
     <>
-      {/* SHL Floating Proctor Panel with Integrity Meter */}
-      <div className="fixed top-4 right-4 z-50 bg-slate-900/95 border border-slate-800 rounded-2xl p-3 shadow-2xl space-y-2 backdrop-blur-md w-56">
-        <div className="aspect-video bg-black rounded-xl overflow-hidden relative border border-slate-800">
-          <video ref={videoRef} autoPlay muted playsInline className="w-full h-full object-cover transform -scale-x-100" />
-          <div className="absolute top-1.5 left-1.5 bg-red-600/90 text-[9px] font-bold text-white px-1.5 py-0.5 rounded flex items-center gap-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-white animate-ping" /> REC
+      {/* Floating Live AI Proctoring Dashboard Overlay */}
+      <div className="fixed top-4 right-4 z-50 flex flex-col items-end gap-2 pointer-events-none font-sans">
+        <div className="pointer-events-auto bg-slate-900/95 backdrop-blur-md border border-slate-700/80 rounded-2xl p-3 shadow-2xl space-y-2.5 max-w-[230px]">
+          {/* Webcam Live Thumbnail */}
+          <div className="relative aspect-video bg-black rounded-xl overflow-hidden border border-slate-800">
+            <video ref={videoRef} autoPlay muted playsInline className="w-full h-full object-cover transform -scale-x-100" />
+            <div className="absolute top-1.5 left-1.5 flex items-center gap-1 bg-red-950/90 text-red-400 border border-red-800 px-1.5 py-0.5 rounded text-[10px] font-bold">
+              <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-ping" /> REC
+            </div>
+            <div className="absolute bottom-1.5 right-1.5 flex items-center gap-1 bg-slate-900/90 text-cyan-400 px-1.5 py-0.5 rounded text-[9px] font-bold border border-slate-700">
+              <Activity className="w-2.5 h-2.5 animate-pulse" /> AI Active
+            </div>
           </div>
-        </div>
 
-        {/* Local AI Integrity Score Gauge */}
-        <div className="bg-slate-950 p-2 rounded-xl border border-slate-800 flex items-center justify-between text-xs">
-          <div className="flex items-center gap-1.5">
-            <ShieldCheck className="w-4 h-4 text-cyan-400" />
-            <span className="font-semibold text-slate-300 text-[11px]">Session Integrity</span>
+          {/* AI Proctoring Integrity Badge */}
+          <div className="flex items-center justify-between px-1">
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Integrity Score</span>
+            <span className={`text-xs font-bold ${integrityScore > 80 ? 'text-emerald-400' : 'text-amber-400'}`}>
+              {integrityScore}%
+            </span>
           </div>
-          <span
-            className={`font-mono font-bold text-xs px-2 py-0.5 rounded ${
-              integrityScore >= 90
-                ? 'bg-emerald-950 text-emerald-400 border border-emerald-800'
-                : 'bg-amber-950 text-amber-400 border border-amber-800'
-            }`}
-          >
-            {integrityScore}%
-          </span>
-        </div>
 
-        {/* SHL System Badges */}
-        <div className="grid grid-cols-2 gap-1 text-[10px] font-semibold text-slate-300">
-          <div className="bg-slate-950 p-1.5 rounded-lg border border-slate-800 flex items-center gap-1 text-emerald-400">
-            <Camera className="w-3 h-3" /> Camera ON
-          </div>
-          <div className="bg-slate-950 p-1.5 rounded-lg border border-slate-800 flex items-center gap-1 text-emerald-400">
-            <Mic className="w-3 h-3" /> Mic Active
-          </div>
-          <div className="bg-slate-950 p-1.5 rounded-lg border border-slate-800 flex items-center gap-1 text-emerald-400">
-            <UserCheck className="w-3 h-3" /> Face Verified
-          </div>
-          <div className="bg-slate-950 p-1.5 rounded-lg border border-slate-800 flex items-center gap-1 text-emerald-400">
-            <Wifi className="w-3 h-3" /> Net Stable
+          {/* Status Badges */}
+          <div className="grid grid-cols-2 gap-1 text-[10px] font-semibold text-slate-300">
+            <div className="flex items-center gap-1 bg-slate-950 px-2 py-1 rounded border border-slate-800">
+              <Camera className={`w-3 h-3 ${hasCamera ? 'text-cyan-400' : 'text-red-400'}`} /> {hasCamera ? 'Cam Active' : 'No Cam'}
+            </div>
+            <div className="flex items-center gap-1 bg-slate-950 px-2 py-1 rounded border border-slate-800">
+              <Mic className={`w-3 h-3 ${hasMic ? 'text-cyan-400' : 'text-red-400'}`} /> {hasMic ? 'Mic Active' : 'No Mic'}
+            </div>
+            <div className="flex items-center gap-1 bg-slate-950 px-2 py-1 rounded border border-slate-800">
+              <UserCheck className="w-3 h-3 text-emerald-400" /> Face 1/1
+            </div>
+            <div className="flex items-center gap-1 bg-slate-950 px-2 py-1 rounded border border-slate-800">
+              <Wifi className="w-3 h-3 text-emerald-400" /> Connected
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Candidate Warning Banner */}
+      {/* Observation Alert Banner */}
       {warningMessage && (
-        <div className="fixed top-0 left-0 right-0 z-50 bg-red-600 text-white text-xs font-bold py-2.5 px-4 text-center flex items-center justify-center gap-2 shadow-2xl animate-bounce">
-          <AlertTriangle className="w-4 h-4 shrink-0" />
-          <span>{warningMessage} (Violations logged: #{tabSwitchCount})</span>
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 bg-red-950 border border-red-800 text-red-200 px-4 py-2.5 rounded-xl shadow-2xl flex items-center gap-3 animate-bounce text-xs font-bold">
+          <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
+          <span>{warningMessage}</span>
+          <button onClick={() => setWarningMessage(null)} className="ml-2 text-red-400 hover:text-red-200">
+            Dismiss
+          </button>
         </div>
       )}
     </>

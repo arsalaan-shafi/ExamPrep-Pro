@@ -20,7 +20,7 @@ describe('Admin Management APIs & Role Enforcement', () => {
       .set('Authorization', `Bearer ${candidateToken}`);
     expect(res.status).toBe(403);
     expect(res.body.success).toBe(false);
-    expect(res.body.code).toBe('AUTHORIZATION_ERROR');
+    expect(res.body.error?.code).toBe('AUTHORIZATION_ERROR');
   });
 
   it('should allow admin access to /api/v1/admin/exams', async () => {

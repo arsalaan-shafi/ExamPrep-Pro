@@ -17,6 +17,6 @@ describe('Exam Discovery & Attempt Lifecycle API', () => {
       .set('Authorization', `Bearer ${candidateToken}`);
     expect(res.status).toBe(400);
     expect(res.body.success).toBe(false);
-    expect(res.body.code).toBe('VALIDATION_ERROR');
+    expect(res.body.error?.code).toBe('VALIDATION_ERROR');
   });
 });

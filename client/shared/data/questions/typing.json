@@ -1,0 +1,14 @@
+[
+  {
+    "id": "type-prompt-1",
+    "category": "Technology",
+    "title": "Artificial Intelligence in Software Engineering",
+    "text": "Artificial intelligence is fundamentally transforming software engineering by automating routine code generation, accelerating test case creation, and optimizing system architectures. Developers who master collaborative AI tools will significantly enhance productivity while ensuring software robustness and architectural elegance."
+  },
+  {
+    "id": "type-prompt-2",
+    "category": "Leadership",
+    "title": "Fostering Innovation in High-Performing Teams",
+    "text": "Effective technical leadership requires cultivating an environment of psychological safety where team members feel empowered to experiment, voice diverse viewpoints, and learn from constructive setbacks. True leadership inspires ownership and continuous growth."
+  }
+]

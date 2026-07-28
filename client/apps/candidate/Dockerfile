@@ -1,24 +1,18 @@
-# STAGE 1: Build Frontend App
+# Dockerfile for Candidate Frontend Web App
 FROM node:20-alpine AS builder
 
 WORKDIR /app
 
 COPY package*.json ./
-COPY client/shared/package*.json ./client/shared/
-COPY client/apps/candidate/package*.json ./client/apps/candidate/
+RUN npm install
 
-COPY client/shared ./client/shared/
-COPY client/apps/candidate ./client/apps/candidate/
+COPY . .
 
-WORKDIR /app/client/apps/candidate
-RUN npm ci
 RUN npm run build
 
-# STAGE 2: Nginx Static Serving
 FROM nginx:alpine AS runner
 
-COPY --from=builder /app/client/apps/candidate/dist /usr/share/nginx/html
-COPY nginx/candidate-nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=builder /app/dist /usr/share/nginx/html
 
 EXPOSE 80
 

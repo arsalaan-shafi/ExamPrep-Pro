@@ -1,5 +1,5 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
-import { AlertCircle, RefreshCw } from 'lucide-react';
+import { AlertTriangle, RefreshCw } from 'lucide-react';
 
 interface Props {
   children: ReactNode;
@@ -21,24 +21,31 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    console.error('Uncaught Error in Admin Console:', error, errorInfo);
+    console.error('Uncaught error caught by Admin ErrorBoundary:', error, errorInfo);
   }
+
+  public handleReload = () => {
+    this.setState({ hasError: false, error: null });
+    window.location.reload();
+  };
 
   public render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4">
-          <div className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center space-y-4 shadow-2xl">
-            <AlertCircle className="w-12 h-12 text-red-400 mx-auto" />
-            <h2 className="text-xl font-bold text-slate-100">Admin Application Error</h2>
-            <p className="text-sm text-slate-400">
-              {this.state.error?.message || 'An unexpected error occurred in the Admin Portal.'}
+        <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-6 text-slate-100 font-sans">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-8 max-w-md w-full text-center space-y-4 shadow-2xl">
+            <div className="w-14 h-14 bg-red-950/80 border border-red-800 text-red-400 rounded-2xl flex items-center justify-center mx-auto">
+              <AlertTriangle className="w-7 h-7" />
+            </div>
+            <h2 className="text-lg font-bold text-white">Admin Console Error Recovered</h2>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              An unexpected error occurred in the Admin console. Please reload to restore state.
             </p>
             <button
-              onClick={() => window.location.reload()}
-              className="px-6 py-2.5 bg-cyan-600 hover:bg-cyan-500 text-white font-semibold text-sm rounded-xl flex items-center justify-center gap-2 mx-auto"
+              onClick={this.handleReload}
+              className="w-full py-3 bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold rounded-xl shadow-lg transition flex items-center justify-center gap-2"
             >
-              <RefreshCw className="w-4 h-4" /> Reload Portal
+              <RefreshCw className="w-4 h-4" /> Reload Admin Portal
             </button>
           </div>
         </div>

@@ -1,55 +1,54 @@
-# ==========================================
-# STAGE 1: Build Stage
-# ==========================================
+# ExamPrep Pro Server — Multi-stage Production Dockerfile
+# Stage 1: Build TypeScript
 FROM node:20-alpine AS builder
 
 WORKDIR /app
 
-# Copy root & server package manifests
+# Copy package files first (layer cache optimization)
 COPY package*.json ./
-COPY server/package*.json ./server/
-COPY server/prisma ./server/prisma/
+COPY prisma ./prisma/
 
-WORKDIR /app/server
-RUN npm ci
+RUN npm ci --no-audit --ignore-scripts
 
-COPY server/src ./src
-COPY server/tsconfig.json ./
+COPY . .
 
-RUN npm run prisma:generate
 RUN npm run build
+RUN npx prisma generate
 
-# ==========================================
-# STAGE 2: Production Runtime
-# ==========================================
+# ─── Stage 2: Production runtime ───────────────────────────────────────────────
 FROM node:20-alpine AS runner
 
-WORKDIR /app/server
+# Add non-root user for security
+RUN addgroup -S examprep && adduser -S examprep -G examprep
+
+WORKDIR /app
 
 ENV NODE_ENV=production
-ENV PORT=3001
+ENV PORT=5000
 
-# Create non-root user
-RUN addgroup -g 1001 -S nodejs && \
-    adduser -S examprep -u 1001 -G nodejs
+# Copy production dependencies from builder
+COPY package*.json ./
+RUN npm ci --only=production --no-audit --ignore-scripts
 
-COPY package*.json ./../
-COPY server/package*.json ./
-COPY server/prisma ./prisma/
+# Copy compiled app and Prisma client
+COPY --from=builder /app/dist ./dist
+COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
+COPY --from=builder /app/node_modules/@prisma ./node_modules/@prisma
+COPY --from=builder /app/prisma ./prisma
 
-RUN npm ci --only=production
-RUN npm run prisma:generate
+# Copy and set up entrypoint script
+COPY docker-entrypoint.sh ./docker-entrypoint.sh
+RUN chmod +x ./docker-entrypoint.sh
 
-COPY --from=builder /app/server/dist ./dist
-
-# Create uploads directory with non-root ownership
-RUN mkdir -p uploads/video uploads/audio && chown -R examprep:nodejs /app/server
-
+# Switch to non-root user
+RUN chown -R examprep:examprep /app
 USER examprep
 
-EXPOSE 3001
+EXPOSE 5000
 
+# Kubernetes liveness probe — lightweight (no DB check)
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD wget --no-verbose --tries=1 --spider http://localhost:3001/health || exit 1
+  CMD wget -qO- http://localhost:5000/health || exit 1
 
-CMD ["node", "dist/server.js"]
+# Uses entrypoint to run migrations before starting server
+ENTRYPOINT ["/app/docker-entrypoint.sh"]

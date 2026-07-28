@@ -1,0 +1,52 @@
+[
+  {
+    "id": "read-passage-1",
+    "title": "Distributed Systems and Eventual Consistency",
+    "category": "Technical",
+    "difficulty": "Medium",
+    "estimatedReadingTime": 3,
+    "body": "In modern distributed computing architecture, achieving high availability often requires sacrificing strict real-time consistency, a principle formalized by the CAP theorem. Eventual consistency guarantees that, given no new updates, all replicas will eventually return the last updated value. This paradigm relies heavily on conflict-free replicated data types (CRDTs) and vector clocks to resolve concurrent state mutations across geographically distributed data centers without requiring heavy locks or blocking consensus protocols.",
+    "questions": [
+      {
+        "id": "rq-1",
+        "questionType": "main_idea",
+        "prompt": "What is the central theme of the passage?",
+        "options": [
+          { "id": "ro-1", "text": "Trade-offs between availability and consistency in distributed data systems", "isCorrect": true },
+          { "id": "ro-2", "text": "Hardware limits of vector clocks in single-node databases", "isCorrect": false },
+          { "id": "ro-3", "text": "Replacing cloud networks with monolithic architectures", "isCorrect": false }
+        ]
+      },
+      {
+        "id": "rq-2",
+        "questionType": "inference",
+        "prompt": "What can be inferred about consensus protocols with heavy locking?",
+        "options": [
+          { "id": "ro-4", "text": "They prioritize immediate consistency over high availability", "isCorrect": true },
+          { "id": "ro-5", "text": "They eliminate all network latency in cross-region replication", "isCorrect": false },
+          { "id": "ro-6", "text": "They run faster than CRDT mutations", "isCorrect": false }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "read-passage-2",
+    "title": "Strategic Agile Governance in Enterprise Product Delivery",
+    "category": "Business",
+    "difficulty": "Medium",
+    "estimatedReadingTime": 3,
+    "body": "Enterprise agility extends beyond individual sprint cycles into strategic capital allocation and continuous feedback loops. Traditional waterfall budgeting creates rigid multi-year commitments that fail when market dynamics shift. Modern lean-agile financial governance empowers cross-functional value streams with objective key results (OKRs) and cadence-based reviews. This shift optimizes resource distribution, mitigates delivery risks, and aligns engineering output directly with customer value generation.",
+    "questions": [
+      {
+        "id": "rq-3",
+        "questionType": "factual",
+        "prompt": "According to the passage, what limitation does traditional waterfall budgeting impose?",
+        "options": [
+          { "id": "ro-7", "text": "Rigid multi-year commitments that cannot adapt to market shifts", "isCorrect": true },
+          { "id": "ro-8", "text": "Excessive speed during sprint planning", "isCorrect": false },
+          { "id": "ro-9", "text": "Over-reliance on OKRs for team metrics", "isCorrect": false }
+        ]
+      }
+    ]
+  }
+]

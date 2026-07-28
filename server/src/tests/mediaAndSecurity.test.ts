@@ -17,7 +17,7 @@ describe('Media API & Security Validation', () => {
       .set('Authorization', `Bearer ${candidateToken}`);
     expect(res.status).toBe(404);
     expect(res.body.success).toBe(false);
-    expect(res.body.code).toBe('NOT_FOUND_ERROR');
+    expect(res.body.error?.code).toBe('NOT_FOUND_ERROR');
   });
 
   it('should return 400 when posting video response without file', async () => {
@@ -27,6 +27,6 @@ describe('Media API & Security Validation', () => {
       .send({ attemptId: '00000000-0000-0000-0000-000000000000', questionId: '00000000-0000-0000-0000-000000000000' });
     expect(res.status).toBe(400);
     expect(res.body.success).toBe(false);
-    expect(res.body.code).toBe('UPLOAD_ERROR');
+    expect(res.body.error?.code).toBe('UPLOAD_ERROR');
   });
 });
